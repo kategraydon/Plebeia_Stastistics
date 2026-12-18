@@ -1,0 +1,259 @@
+
+---
+title: "Model Pathway Script"
+author: "Kate Graydon"
+date: "`r Sys.Date()`"
+output: word_document
+---
+## Start 
+
+
+```{r Setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE, cache = TRUE)
+knitr::opts_chunk$set(include = FALSE)
+knitr::opts_chunk$set(
+  comment = '', fig.width = 6, fig.height = 3)
+knitr::opts_chunk$set(
+  dev = "ragg_png",
+  dpi = 300)
+
+```
+
+```{r, label='Read_in_the_data', echo=FALSE, include=FALSE}
+data <- read.csv("./Plebeia_Constancy_Index.csv", header = TRUE)
+```
+
+#Descriptive stastistics
+
+```{r, label='Descriptive stastistics', include=TRUE, echo=TRUE}
+
+library(dplyr)
+
+data <- read.csv("./Plebeia_visits_long.csv", header = TRUE)
+
+
+cleaned_data <- data %>%
+  ungroup() %>%
+  mutate(Constant = case_when(
+    Constant == "Yes" ~ 1,
+    Constant == "No"  ~ 0,
+  ))
+
+cleaned_data$ColourTrained <- as.factor(cleaned_data$ColourTrained)
+cleaned_data$Treatment <- as.factor(cleaned_data$Treatment)
+
+
+
+bee_counts <- cleaned_data %>%
+  group_by(BeeID, Treatment) %>%
+  summarise(Landings = n(), .groups = "drop")
+
+bee_counts %>%
+  group_by(Treatment) %>%
+  summarise(
+    n = n(),
+    sum_landings = sum(Landings),
+    mean_landings = mean(Landings),
+    sd = sd(Landings),
+    se = sd / sqrt(n)
+  )
+
+#group_by(BeeID, Treatment) says: group together all rows belonging to the same bee in the same treatment
+
+  #summarise(Landings = n()) says:count how many rows are in each group
+
+  #.groups = "drop" just removes the grouping afterward so the result is a normal data frame
+
+
+```
+
+# Result
+
+"We marked 176 focal bees on training flowers. Overall, 137 bees
+returned and landed once or more on our un-rewarded flower array (38 did
+not) totalling 493 landings from 60 bees on Patchy and 77 bees on sequence landing 216 times and 77 bees on sequence landing 276 times. There was a slightly higher landing rate 3.6 ± 0.35
+SE on patchy than 3.58 ± 0.31 SE times on sequence (t=-0.033, p=0.974)."
+
+```         
+lm(formula = Landings ~ Treatment, data = bee_counts, family = poisson)
+```
+## Initial Constancy
+
+In our data, constancy was ranked as a binomial (1= constant to training
+colour, 0 was not).
+
+### Cleaning
+
+Cleaning the data using dplyr %\>% mutate: dropping N/A values where
+bees failed to make a decision, removing rows with empty cells at the
+bottom.
+
+```{r, echo=FALSE,  include=FALSE}
+#install.packages("ggpattern")
+#install.packages("dplyr")
+#install.packages("ragg")
+#install.packages("patchwork")
+library(ragg)
+library(dplyr)
+library(lme4)
+library(lmerTest)
+library(ggplot2)      # for ggplot(), geom_bar(), scales, etc.
+library(ggpattern)     # for geom_bar_pattern(), scale_pattern_manual()
+
+# Clean the data - Keep only rows where constant is not "N/A" // Convert Colour_trained into a factor
+
+cleaned_data <- data %>% filter(Constant != "N/A") %>% mutate(Colour_trained = droplevels(as.factor(Colour_trained)))
+
+#When I was analysing treatment, I was getting three levels: "Sequence", "Patchy" and "Patchy " because I accidentally added a space.
+#cleaned_data$Treatment <- trimws(cleaned_data$Treatment) #trims the white space (ws)
+unique(cleaned_data$Treatment) #tells you how many unique levels there are in "Treatment", ie we are hoping for 2. Run this to check trim worked.
+```
+
+Note that the `echo = TRUE` parameter was added to the code chunk to
+show the R code that generated the result.
+
+```{r, echo=FALSE, include=FALSE}
+# Turn your data that is currently existing as characters or numeric vectors from unique values, as it currently sees them, and group them into levels/factors
+
+cleaned_data <- cleaned_data %>%
+  ungroup() %>%
+  mutate(Site = factor(Site)) %>%
+  mutate(Constant = case_when(
+    Constant == "Yes" ~ 1,
+    Constant == "No"  ~ 0,
+  ))
+cleaned_data$Constant <- as.numeric(cleaned_data$Constant)
+cleaned_data$CI <- as.numeric(cleaned_data$CI)
+cleaned_data$Colour_trained <- as.factor(cleaned_data$Colour_trained)
+cleaned_data$Treatment <- as.factor(cleaned_data$Treatment)
+cleaned_data$Site <- as.factor(cleaned_data$Site)
+```
+
+GLMER with our fixed effect as (First) Constancy ? (y/n), our variable
+is Colour_trained (Yellow or Blue) and Site as our random effect:
+
+## Modelling pathway
+
+```{r, include=TRUE}
+library(lme4)
+
+# Null model
+m0 <- glmer(Constant ~ 1 + (1|Site), data = cleaned_data, family = binomial)
+
+# One factor model
+m1 <- glmer(Constant ~ Treatment + (1|Site), data = cleaned_data, family = binomial)
+summary(m1)
+
+# Two factor model
+m2 <- glmer(Constant ~ Treatment + Colour_trained + (1|Site), data = cleaned_data, family = binomial)
+
+# Interactions model
+m3 <- glmer(Constant ~ Treatment * Colour_trained + (1|Site), data = cleaned_data, family = binomial)
+
+# Compare with AIC
+AIC(m0, m1, m2, m3)
+```
+
+AIC is high for all models, with the lowest being the null model. This
+means adopt the null.
+
+```{r, include=TRUE}
+anova(m0, m2, test = "Chisq")
+
+```
+
+## Result
+
+For the write-up, I quoted the results of my ANOVA comparing my null
+model and my model with treatment + colour (m0):
+
+A GLMM with a binomial distribution found that neither *Treatment*
+(patchy vs. sequential) nor *Colour* improved the model prediciting initial constancy (χ²(1) = 0.104, p = 0.949).
+
+# Constancy Index
+
+# Modelling pathway
+
+First I had to re-scale the data. My model here is a "beta-regression"
+because my output had a range of +1 to -1, so I re-scaled the data to be
+between 0 and -1.
+
+```{r, echo=FALSE,  include=FALSE}
+#install.packages("glmmTMB")
+library(glmmTMB)
+
+# Rescale from -1:1 to 0:1
+cleaned_data$CI_scaled <- (cleaned_data$CI + 1) / 2
+
+n <- nrow(cleaned_data)
+cleaned_data$CI_scaled <- (cleaned_data$CI_scaled * (n - 1) + 0.5) / n
+
+# Confirm no 0s or 1s remain
+range(cleaned_data$CI_scaled)
+
+# Check rescaling worked
+table(cleaned_data$CI_scaled)
+```
+
+```{r, include=TRUE}
+
+ci0 <- glmmTMB(CI_scaled ~ 1 + (1|Site), data = cleaned_data, family = beta_family())
+
+# One factor model
+# ci1 <- lmer(CI ~ Treatment + (1|Site), data = cleaned_data, REML = FALSE)
+ci1 <- glmmTMB(CI_scaled ~ Treatment + (1|Site), data = cleaned_data, family = beta_family())
+ci1
+
+# Compare with AIC
+AIC(ci0, ci1)
+
+anova(ci0, ci1, test = "Chisq")
+```
+
+# Result
+
+A mixed effects model was used to assess the effect of *Treatment* on the CI. The CI was rescaled to (0-1) prior to analysis. *Treatment* did not significantly predict the Constancy Index (χ²(1) = 0.127, p = 0.72). Regardless of either approach (initial constancy or constancy index) there appears to be no effect of treatment
+on colour training on constancy.
+
+AIC are all too low to indicate any real effect.
+
+## Descriptive statistics
+
+### (mean +/- SE)
+
+
+
+
+## Why create bee_counts?
+
+You are converting this idea:
+
+> one row = one landing
+
+into this idea:
+
+> one row = one bee, with a variable telling you how many landings that
+> bee made
+
+If your original data looked like this:
+
+| BeeID | Treatment | VisitNumber |
+|-------|-----------|------------:|
+| 1     | Sequence  |           1 |
+| 1     | Sequence  |           2 |
+| 1     | Sequence  |           3 |
+| 2     | Patchy    |           1 |
+| 2     | Patchy    |           2 |
+
+then after your code, `bee_counts` would look like:
+
+| BeeID | Treatment | Landings |
+|-------|-----------|---------:|
+| 1     | Sequence  |        3 |
+| 2     | Patchy    |        2 |
+
+So bee 1 made 3 visits, and bee 2 made 2 visits. This is useful because
+your original dataset has repeated visits by the same bee. This is
+necessary to answer the question....
+
+> *"Do bees in Patchy vs Sequence make different numbers of landings?"*
