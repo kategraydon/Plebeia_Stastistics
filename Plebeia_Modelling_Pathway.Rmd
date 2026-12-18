@@ -64,15 +64,14 @@ bee_counts %>%
 
   #.groups = "drop" just removes the grouping afterward so the result is a normal data frame
 
+lm1 <- lm(formula = Landings ~ Treatment, data = bee_counts, family = poisson)
+summary(lm1)
 
 ```
 
-# Result
+# Result- printed in 3.1 Landing data – mean ± SE, range and heatmaps  
 
-"We marked 176 focal bees on training flowers. Overall, 137 bees
-returned and landed once or more on our un-rewarded flower array (38 did
-not) totalling 493 landings from 60 bees on Patchy and 77 bees on sequence landing 216 times and 77 bees on sequence landing 276 times. There was a slightly higher landing rate 3.6 ± 0.35
-SE on patchy than 3.58 ± 0.31 SE times on sequence (t=-0.033, p=0.974)."
+"We marked 177 focal bees on training flowers. Overall, 137 bees returned and landed once or more on our un-rewarded flower array (40 did not) totalling 546 landings (306 from 95 bees on sequence and 240 from 82 bees on patchy). Plebeia foragers landed on average 3.85 ± 0.35 SE times on sequence arrays and 3.91 ± 0.38 SE on patchy, with no significant difference in landing rate between treatments (LM: t=-0.112, p>0.1). The largest number of visits to the artificial flower array was 18. "
 
 ```         
 lm(formula = Landings ~ Treatment, data = bee_counts, family = poisson)
